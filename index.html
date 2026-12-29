@@ -1345,7 +1345,7 @@
       return s;
     }
 
-    // Render product cards from shared catalog (image + name + rating + 2-line desc)
+    // Render product cards from shared catalog (image + name + rating + desc + price + actions)
     function renderProducts() {
       if (!window.NAIL_PRODUCTS) return;
       const cards = window.NAIL_PRODUCTS.map(p => {
@@ -1363,10 +1363,27 @@
               <h3>${p.name}</h3>
               <div class="stars">${ratingStars} <span>${p.rating}</span></div>
               <p>${p.short}</p>
+              <div class="price-row"><span class="price">₹${p.price.toLocaleString("en-IN")}</span></div>
+              <div class="card-actions">
+                <button type="button" class="btn btn-secondary" onclick="addToCartById(${p.id}, event)">Add to Cart</button>
+                <button type="button" class="btn btn-primary" onclick="buyNowById(${p.id}, event)">Buy Now</button>
+              </div>
             </div>
           </div>`;
       }).join("");
       productsGrid.innerHTML = cards;
+    }
+
+    function addToCartById(id, event) {
+      event.stopPropagation();
+      const p = window.getProductById(id);
+      if (p) addToCart(p.name, p.price, p.image, event);
+    }
+
+    function buyNowById(id, event) {
+      event.stopPropagation();
+      const p = window.getProductById(id);
+      if (p) buyNow(p.name, p.price, p.image);
     }
 
     function goToProduct(id) {
