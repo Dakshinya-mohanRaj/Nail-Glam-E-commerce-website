@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /login.html
+Disallow: /admin.html
+Disallow: /cart.html
+Disallow: /payment.html
+Disallow: /orders.html
+Disallow: /profile.html
+
+Sitemap: https://nail-glam-e-commerce-website.vercel.app/sitemap.xml
