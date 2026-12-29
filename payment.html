@@ -6,6 +6,7 @@
   <meta name="description" content="Nail Glam - Premium Secure Checkout" />
   <title>Checkout | Nail Glam 💅</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="products-data.js"></script>
   <style>
     /* Checkout Page specific layout */
     .checkout-container {
@@ -266,7 +267,7 @@
 
   <!-- Header -->
   <header class="app-header">
-    <div class="logo-group" onclick="window.location.href='home.html'" style="cursor: pointer;">
+    <div class="logo-group" onclick="window.location.href='index.html'" style="cursor: pointer;">
       <img src="nglogo.png" alt="Nail Glam logo" class="header-logo" />
       <span class="logo-text">Nail Glam</span>
     </div>
@@ -274,7 +275,7 @@
       <button class="theme-toggle-btn" id="themeToggleBtn" title="Toggle Theme">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
-      <button class="btn btn-secondary header-back-btn" onclick="window.location.href='home.html'">← <span class="header-btn-label">Back to Shop</span></button>
+      <button class="btn btn-secondary header-back-btn" onclick="window.location.href='index.html'">← <span class="header-btn-label">Back to Shop</span></button>
     </div>
   </header>
 
@@ -325,33 +326,34 @@
           </div>
 
           <!-- GPay -->
-          <div class="pay-option-card" onclick="selectPaymentMethod('GPay')">
+          <div class="pay-option-card" style="opacity:0.55;cursor:not-allowed;" aria-disabled="true" title="Online payment coming soon">
             <div class="pay-option-left">
-              <input type="radio" id="payGPay" name="paymentOption" value="GPay" />
-              <label for="payGPay" style="cursor: pointer; font-weight: inherit;">Google Pay</label>
+              <input type="radio" id="payGPay" name="paymentOption" value="GPay" disabled />
+              <label for="payGPay" style="cursor: pointer; font-weight: inherit;">Google Pay (coming soon)</label>
             </div>
             <img class="pay-logo" src="https://i.pinimg.com/736x/60/5a/bd/605abdb7af3405c6b20a426b1e128322.jpg" alt="Google Pay" />
           </div>
 
           <!-- PhonePe -->
-          <div class="pay-option-card" onclick="selectPaymentMethod('PhonePe')">
+          <div class="pay-option-card" style="opacity:0.55;cursor:not-allowed;" aria-disabled="true" title="Online payment coming soon">
             <div class="pay-option-left">
-              <input type="radio" id="payPhonePe" name="paymentOption" value="PhonePe" />
-              <label for="payPhonePe" style="cursor: pointer; font-weight: inherit;">PhonePe</label>
+              <input type="radio" id="payPhonePe" name="paymentOption" value="PhonePe" disabled />
+              <label for="payPhonePe" style="cursor: pointer; font-weight: inherit;">PhonePe (coming soon)</label>
             </div>
             <img class="pay-logo" src="https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/phonepe-icon.png" alt="PhonePe" />
           </div>
 
           <!-- Paytm -->
-          <div class="pay-option-card" onclick="selectPaymentMethod('Paytm')">
+          <div class="pay-option-card" style="opacity:0.55;cursor:not-allowed;" aria-disabled="true" title="Online payment coming soon">
             <div class="pay-option-left">
-              <input type="radio" id="payPaytm" name="paymentOption" value="Paytm" />
-              <label for="payPaytm" style="cursor: pointer; font-weight: inherit;">Paytm</label>
+              <input type="radio" id="payPaytm" name="paymentOption" value="Paytm" disabled />
+              <label for="payPaytm" style="cursor: pointer; font-weight: inherit;">Paytm (coming soon)</label>
             </div>
             <img class="pay-logo" src="https://upload.wikimedia.org/wikipedia/commons/4/42/Paytm_logo.png" alt="Paytm" />
           </div>
 
         </div>
+        <p style="margin-top:12px;font-size:0.9rem;opacity:0.85;">Online payment (UPI/cards) is coming soon. Cash on Delivery is available now.</p>
       </section>
 
     </div>
@@ -437,8 +439,24 @@
     onAuthStateChanged(auth, (user) => {
       if (user) {
         currentUser = user;
+        try { sessionStorage.setItem("currentUid", user.uid); } catch (e) {}
+        // Merge any guest cart into this user's cart
+        try {
+          const guestCart = JSON.parse(localStorage.getItem("cartItems_guest") || "[]");
+          if (guestCart.length) {
+            const userKey = "cartItems_" + user.uid;
+            const userCart = JSON.parse(localStorage.getItem(userKey) || "[]");
+            guestCart.forEach(g => {
+              const existing = userCart.find(i => i.name === g.name);
+              if (existing) existing.qty += g.qty; else userCart.push(g);
+            });
+            localStorage.setItem(userKey, JSON.stringify(userCart));
+            localStorage.removeItem("cartItems_guest");
+          }
+        } catch (e) {}
       } else {
-        window.location.href = 'index.html';
+        const next = encodeURIComponent("payment.html" + window.location.search);
+        window.location.href = "login.html?next=" + next;
       }
     });
 
@@ -459,24 +477,30 @@
         const cartKey = currentUser ? ("cartItems_" + currentUser.uid) : "cartItems_guest";
         const cartData = JSON.parse(localStorage.getItem(cartKey) || "[]");
         cartData.forEach(item => {
-          const price = Number(item.price) || 0;
-          const qty = Number(item.qty) || 1;
-          grandTotal += price * qty;
+          // Always price from the catalog, never from stored/URL values
+          const product = (window.NAIL_PRODUCTS || []).find(p => p.name === item.name);
+          if (!product) return;
+          const qty = Math.max(1, Number(item.qty) || 1);
+          grandTotal += product.price * qty;
           checkoutItems.push({
-            name: item.name,
-            price: price,
+            name: product.name,
+            price: product.price,
             qty: qty,
-            image: item.image || ""
+            image: product.image
           });
         });
       } else if (singleName) {
-        grandTotal = singlePrice;
-        checkoutItems.push({
-          name: singleName,
-          price: singlePrice / singleQty, // unit price
-          qty: singleQty,
-          image: singleImage || "https://cdn-icons-png.flaticon.com/512/263/263142.png"
-        });
+        const product = (window.NAIL_PRODUCTS || []).find(p => p.name === singleName);
+        if (product) {
+          const qty = Math.max(1, singleQty);
+          grandTotal = product.price * qty;
+          checkoutItems.push({
+            name: product.name,
+            price: product.price,
+            qty: qty,
+            image: product.image
+          });
+        }
       }
 
       // Populate summary views
@@ -526,7 +550,12 @@
       // Must be logged in to place an order (data isolation per user)
       if (!currentUser) {
         showToast("⚠️ Please log in to place your order.");
-        setTimeout(() => { window.location.href = "index.html"; }, 1500);
+        const next = encodeURIComponent("payment.html" + window.location.search);
+        setTimeout(() => { window.location.href = "login.html?next=" + next; }, 1500);
+        return;
+      }
+      if (checkoutItems.length === 0) {
+        showToast("⚠️ Your cart is empty.");
         return;
       }
 
@@ -604,6 +633,7 @@
       // Clear shopping cart on success
       if (isCart) {
         localStorage.removeItem("cartItems_" + userId);
+        localStorage.removeItem("cartItems_guest");
       }
 
       // Flag so orders.html can show the success toast
@@ -670,11 +700,11 @@
   </script>
   <!-- Sticky Bottom Navigation (same footer as home.html, all pages) -->
   <nav class="mobile-nav-bar">
-    <div class="mobile-nav-item" onclick="location.href='home.html'">
+    <div class="mobile-nav-item" onclick="location.href='index.html'">
       <svg class="mobile-nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>Home</span>
     </div>
-    <div class="mobile-nav-item" onclick="location.href='home.html'">
+    <div class="mobile-nav-item" onclick="location.href='index.html'">
       <svg class="mobile-nav-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <span>Search</span>
     </div>
