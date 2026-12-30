@@ -325,35 +325,17 @@
             <span>💵</span>
           </div>
 
-          <!-- GPay -->
-          <div class="pay-option-card" style="opacity:0.55;cursor:not-allowed;" aria-disabled="true" title="Online payment coming soon">
+          <!-- Razorpay: UPI / cards / netbanking -->
+          <div class="pay-option-card" id="razorpayCard" onclick="selectPaymentMethod('Razorpay')">
             <div class="pay-option-left">
-              <input type="radio" id="payGPay" name="paymentOption" value="GPay" disabled />
-              <label for="payGPay" style="cursor: pointer; font-weight: inherit;">Google Pay (coming soon)</label>
+              <input type="radio" id="payRazorpay" name="paymentOption" value="Razorpay" />
+              <label for="payRazorpay" style="cursor: pointer; font-weight: inherit;">Pay Online — UPI / Cards / NetBanking</label>
             </div>
-            <img class="pay-logo" src="https://i.pinimg.com/736x/60/5a/bd/605abdb7af3405c6b20a426b1e128322.jpg" alt="Google Pay" />
-          </div>
-
-          <!-- PhonePe -->
-          <div class="pay-option-card" style="opacity:0.55;cursor:not-allowed;" aria-disabled="true" title="Online payment coming soon">
-            <div class="pay-option-left">
-              <input type="radio" id="payPhonePe" name="paymentOption" value="PhonePe" disabled />
-              <label for="payPhonePe" style="cursor: pointer; font-weight: inherit;">PhonePe (coming soon)</label>
-            </div>
-            <img class="pay-logo" src="https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/phonepe-icon.png" alt="PhonePe" />
-          </div>
-
-          <!-- Paytm -->
-          <div class="pay-option-card" style="opacity:0.55;cursor:not-allowed;" aria-disabled="true" title="Online payment coming soon">
-            <div class="pay-option-left">
-              <input type="radio" id="payPaytm" name="paymentOption" value="Paytm" disabled />
-              <label for="payPaytm" style="cursor: pointer; font-weight: inherit;">Paytm (coming soon)</label>
-            </div>
-            <img class="pay-logo" src="https://upload.wikimedia.org/wikipedia/commons/4/42/Paytm_logo.png" alt="Paytm" />
+            <span>📱</span>
           </div>
 
         </div>
-        <p style="margin-top:12px;font-size:0.9rem;opacity:0.85;">Online payment (UPI/cards) is coming soon. Cash on Delivery is available now.</p>
+        <p style="margin-top:12px;font-size:0.9rem;opacity:0.85;">Pay online securely via Razorpay, or choose Cash on Delivery.</p>
       </section>
 
     </div>
@@ -414,6 +396,8 @@
   </div>
 
   <div id="toast" class="toast"></div>
+
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 
   <!-- Firebase Integration -->
   <script type="module">
@@ -543,6 +527,17 @@
           if (pf.address) document.getElementById("address").value = pf.address;
         } catch (e) { /* ignore malformed profile */ }
       }
+      // Enable online payment only when Razorpay keys are configured
+      fetch("/api/payment-config").then(r => r.json()).then(cfg => {
+        if (!cfg.onlineEnabled) {
+          const card = document.getElementById("razorpayCard");
+          card.style.opacity = "0.55";
+          card.style.cursor = "not-allowed";
+          card.removeAttribute("onclick");
+          document.getElementById("payRazorpay").disabled = true;
+          card.querySelector("label").textContent = "Pay Online — UPI / Cards (coming soon)";
+        }
+      }).catch(() => {});
     });
 
     // Place Order handler
@@ -583,6 +578,7 @@
       btn.disabled = true;
       btn.textContent = "Processing Securely...";
 
+      const finishOrder = async (paymentInfo) => {
       let cloudSave = true;
 
       try {
@@ -592,6 +588,7 @@
           address: `${address}, Pin: ${pincode}`,
           phone: phone,
           paymentMethod: paymentMethod,
+          ...paymentInfo,
           items: checkoutItems,
           total: grandTotal,
           date: new Date().toLocaleString('en-IN'),
@@ -619,6 +616,7 @@
             address: `${address}, Pin: ${pincode}`,
             phone: phone,
             paymentMethod: paymentMethod,
+            ...paymentInfo,
             items: checkoutItems,
             total: grandTotal,
             date: new Date().toLocaleString('en-IN'),
@@ -641,6 +639,66 @@
 
       // Redirect to the orders page
       window.location.href = "orders.html";
+      };
+
+      if (paymentMethod !== "Razorpay") {
+        await finishOrder({ paymentStatus: "Cash on Delivery" });
+        return;
+      }
+
+      // Online payment: server creates the order from catalog prices,
+      // Razorpay collects payment, server verifies the signature.
+      try {
+        const orderRes = await fetch("/api/create-order", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: checkoutItems.map(i => ({ name: i.name, qty: i.qty })) })
+        });
+        const order = await orderRes.json();
+        if (!orderRes.ok) throw new Error(order.error || "Could not start online payment.");
+
+        const rzp = new Razorpay({
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: "Nail Glam",
+          description: "Nail Glam order",
+          order_id: order.orderId,
+          prefill: { name: name, contact: phone },
+          theme: { color: "#7b1e3b" },
+          modal: { ondismiss: () => { btn.disabled = false; btn.textContent = "Place Order 💅"; } },
+          handler: async (response) => {
+            try {
+              const verifyRes = await fetch("/api/verify-payment", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(response)
+              });
+              const result = await verifyRes.json();
+              if (!result.verified) throw new Error("Payment could not be verified.");
+              await finishOrder({
+                paymentStatus: "Paid",
+                razorpayOrderId: response.razorpay_order_id,
+                razorpayPaymentId: response.razorpay_payment_id
+              });
+            } catch (e) {
+              showToast("⚠️ " + e.message + " If money was deducted, contact us with payment id " + response.razorpay_payment_id);
+              btn.disabled = false;
+              btn.textContent = "Place Order 💅";
+            }
+          }
+        });
+        rzp.on("payment.failed", () => {
+          showToast("⚠️ Payment failed. Please try again or choose COD.");
+          btn.disabled = false;
+          btn.textContent = "Place Order 💅";
+        });
+        rzp.open();
+      } catch (e) {
+        showToast("⚠️ " + e.message);
+        btn.disabled = false;
+        btn.textContent = "Place Order 💅";
+      }
     };
   </script>
 

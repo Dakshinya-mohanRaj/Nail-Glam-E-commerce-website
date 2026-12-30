@@ -4,7 +4,7 @@
    - desc: full detail description (shown on product page)
    - short: 2-line description (shown on home cards)
 */
-window.NAIL_PRODUCTS = [
+const NAIL_PRODUCTS = [
   { id: 1, name: "Base Coat", price: 399, image: "p1.jpeg", category: "gels", rating: 4.9, badge: "Best Seller",
     desc: "Premium hardening base coat to lock down polish, prevent yellowing, and strengthen the nail bed.",
     short: "Strengthening base layer for perfect nails." },
@@ -82,6 +82,14 @@ window.NAIL_PRODUCTS = [
     short: "Shade-shifting pink, purple to green." }
 ];
 
+if (typeof window !== "undefined") {
+  window.NAIL_PRODUCTS = NAIL_PRODUCTS;
+}
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = NAIL_PRODUCTS;
+}
+
+if (typeof window !== "undefined") {
 window.getProductById = function (id) {
   return (window.NAIL_PRODUCTS || []).find(p => String(p.id) === String(id));
 };
@@ -105,3 +113,4 @@ window.categoryName = function (cat) {
   const map = { gels: "Gels & Polishes", nails: "Press-ons", tools: "Accessories & Tools", care: "Care & Prep" };
   return map[cat] || cat;
 };
+}
