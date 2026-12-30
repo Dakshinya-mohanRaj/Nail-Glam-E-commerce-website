@@ -634,6 +634,21 @@
         localStorage.removeItem("cartItems_guest");
       }
 
+      // Alert the store owner (best effort; never blocks the order)
+      try {
+        await fetch("/api/order-alert", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            customerName: name, phone: phone,
+            address: address + ", Pin: " + pincode,
+            paymentMethod: paymentMethod,
+            paymentStatus: paymentInfo.paymentStatus || "",
+            items: checkoutItems.map(i => ({ name: i.name, qty: i.qty }))
+          })
+        });
+      } catch (e) { /* alert is optional */ }
+
       // Flag so orders.html can show the success toast
       localStorage.setItem("orderSuccessMsg", "🎉 Order placed successfully! #" + name + (cloudSave ? "" : " (saved on this device)"));
 
